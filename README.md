@@ -13,17 +13,17 @@ Salas de servidores e racks de TI operam 24/7 gerando calor contínuo. Falhas no
 * **RF02:** O sistema deve consultar a API externa **Open-Meteo** via HTTP para obter a temperatura externa atual da cidade.
 * **RF03:** O sistema deve exibir no display LCD a temperatura interna, a umidade, a temperatura externa da API e o status da conexão (Wi-Fi/AWS).
 * **RF04:** O sistema deve acionar um LED verde quando estiver conectado corretamente à rede Wi-Fi e ao broker MQTT da AWS IoT Core.
-* **RF05:** O sistema deve acionar um LED vermelho de alerta sempre que a temperatura interna ultrapassar o limite crítico configurado (ex.: > 27 °C).
-* **RF06:** O sistema deve permitir que o usuário pressione um botão físico para silenciar/reconhecer o alerta visual temporariamente ou alternar informações na tela.
+* **RF05:** O sistema deve acionar um LED vermelho de alerta sempre que a temperatura interna ultrapassar o limite crítico configurado (maior que 27 °C).
+* **RF06:** O sistema deve permitir que o usuário pressione um botão físico para silenciar/reconhecer o alerta visual temporariamente.
 * **RF07:** O sistema deve publicar periodicamente um payload JSON via protocolo MQTT no AWS IoT Core contendo: identificador do dispositivo, temperatura interna, umidade, temperatura externa (API), estado do alerta e timestamp.
 * **RF08:** O sistema deve gravar os registros de telemetria recebidos no AWS IoT Core em uma tabela no Amazon DynamoDB por meio de uma Regra SQL.
-* **RF09 (Extra - Alerta Inteligente):** O sistema deve cruzar a temperatura interna com a temperatura externa da API para identificar falha provável de climatização (sala quente com clima externo ameno).
+* **RF09 (Alerta Inteligente):** O sistema deve cruzar a temperatura interna com a temperatura externa da API para identificar falha provável de climatização (sala quente com clima externo ameno).
 
 ## 4. Requisitos Não Funcionais (RNF)
 * **RNF01 (Segurança):** Nenhuma chave privada (`.key`), certificado (`.pem`/`.crt`) ou credencial de Wi-Fi pode ser versionada no repositório GitHub, sendo bloqueada via `.gitignore`.
-* **RNF02 (Desempenho):** A telemetria publicada pelo ESP32 deve chegar ao AWS IoT Core em menos de 2 segundos em condições normais de rede.
+* **RNF02 (Desempenho):** A telemetria publicada pelo ESP32 deve chegar ao AWS IoT Core em menos de 10 segundos em condições normais de rede.
 * **RNF03 (Disponibilidade e Resiliência):** Caso ocorra falha de leitura no sensor ou perda de conexão com a internet/API, o sistema não deve travar e deve exibir um aviso claro no display LCD.
-* **RNF04 (Usabilidade):** As informações no display LCD devem ser organizadas de forma legível, sem textos cortados, permitindo leitura rápida a 1 metro de distância do rack.
+* **RNF04 (Usabilidade):** As informações no display LCD devem ser organizadas de forma legível, sem textos cortados.
 * **RNF05 (Custo):** O sistema deve operar utilizando exclusivamente serviços gratuitos (API Open-Meteo sem chave) e recursos dentro da cota do AWS Academy Learner Lab.
 
 ## 5. Regras de Negócio (RN)
