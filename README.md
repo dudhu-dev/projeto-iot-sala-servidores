@@ -27,15 +27,15 @@ Salas de servidores e racks de TI operam 24/7 gerando calor contínuo. Falhas no
 * **RNF05 (Custo):** O sistema deve operar utilizando exclusivamente serviços gratuitos (API Open-Meteo sem chave) e recursos dentro da cota do AWS Academy Learner Lab.
 
 ## 5. Regras de Negócio (RN)
-* **RN01:** O estado de alerta crítico é ativado automaticamente quando a temperatura interna for superior a $27\,^{\circ}\text{C}$ ou a umidade estiver fora da faixa segura (menor que 30% ou maior que 70%).
-* **RN02:** Se a temperatura interna ultrapassar $27\,^{\circ}\text{C}$ **E** a temperatura externa (API Open-Meteo) estiver abaixo de $25\,^{\circ}\text{C}$, o sistema classifica o evento como *"Alerta Inteligente: Falha de Climatização"* (sugerindo ventilação ou verificação do ar-condicionado).
+* **RN01:** O estado de alerta crítico é ativado automaticamente quando a temperatura interna for superior a  $27\^{\circ}\text{C}$  ou a umidade estiver fora da faixa segura (menor que 30% ou maior que 70%).
+* **RN02:** Se a temperatura interna ultrapassar  $27\^{\circ}\text{C}$ **E** a temperatura externa (API Open-Meteo) estiver abaixo de  $25\^{\circ}\text{C}$, o sistema classifica o evento como *"Alerta Inteligente: Falha de Climatização"* (sugerindo ventilação ou verificação do ar-condicionado).
 * **RN03:** Ao pressionar o botão de silenciar alerta, o estado de alerta local é reconhecido por 5 minutos, mas o flag de alerta continua sendo enviado na telemetria para a AWS enquanto a temperatura permanecer acima do limite.
 
 ## 6. Histórias de Usuário
 * **HU01:** Como **técnico de TI**, quero **visualizar a temperatura interna, umidade e temperatura externa no LCD**, para **verificar rapidamente se a sala de servidores está dentro dos padrões ideais**.
   * *Critério de aceitação:* O LCD exibe os 3 valores atualizados e o status `AWS: OK` sem sobreposição de caracteres.
 * **HU02:** Como **técnico de TI**, quero **ser alertado por um LED vermelho quando a sala esquentar demais e poder silenciar o aviso no botão**, para **agir rapidamente sem o incômodo contínuo durante a manutenção**.
-  * *Critério de aceitação:* Ao elevar a temperatura do sensor acima de $27\,^{\circ}\text{C}$, o LED vermelho acende em até 2 segundos; ao apertar o botão, o alerta local é silenciado.
+  * *Critério de aceitação:* Ao elevar a temperatura do sensor acima de  $27\^{\circ}\text{C}$, o LED vermelho acende em até 2 segundos; ao apertar o botão, o alerta local é silenciado.
 * **HU03:** Como **gestor de infraestrutura**, quero **que os dados dos sensores e da API sejam salvos automaticamente no DynamoDB**, para **consultar o histórico de incidentes térmicos da sala**.
   * *Critério de aceitação:* Cada mensagem publicada no tópico MQTT gera um novo item na tabela do DynamoDB contendo chaves `dispositivo` e `timestamp`.
 * **HU04:** Como **operador do sistema**, quero **que o LCD me avise se o sensor desconectar ou o Wi-Fi cair**, para **não confiar em leituras congeladas ou desatualizadas**.
