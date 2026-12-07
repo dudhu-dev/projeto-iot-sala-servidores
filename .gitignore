@@ -11,7 +11,7 @@ compile_commands.json
 *.crt
 *.key
 *cert*
-*private*
+*private*   
 secrets.h
 include/secrets.h
 src/secrets.h
