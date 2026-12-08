@@ -26,12 +26,16 @@ const float UMID_MAX       = 70.0;
 
 float tempExterna = NAN;
 bool apiOk = false;
+bool emAlerta = false;
 bool alertaSilenciado = false;
+bool estadoLedVermelho = false;
 
 unsigned long tempoSilencio = 0;
 unsigned long ultimaLeituraDHT = 0;
 unsigned long ultimaConsultaAPI = 0;
+unsigned long ultimoPiscaLed = 0;
 const unsigned long INTERVALO_API = 60000;
+const unsigned long INTERVALO_PISCA = 150;
 
 void conectarWiFi() {
   lcd.clear();
@@ -131,6 +135,17 @@ void loop() {
     alertaSilenciado = false;
   }
 
+  if (emAlerta && !alertaSilenciado) {
+    if (millis() - ultimoPiscaLed >= INTERVALO_PISCA) {
+      ultimoPiscaLed = millis();
+      estadoLedVermelho = !estadoLedVermelho;
+      digitalWrite(PIN_LED_VERMELHO, estadoLedVermelho ? HIGH : LOW);
+    }
+  } else {
+    estadoLedVermelho = false;
+    digitalWrite(PIN_LED_VERMELHO, LOW);
+  }
+
   if (millis() - ultimaConsultaAPI >= INTERVALO_API) {
     ultimaConsultaAPI = millis();
     consultarOpenMeteo();
@@ -146,6 +161,7 @@ void loop() {
     float tempInt = dht.readTemperature();
 
     if (isnan(umidade) || isnan(tempInt)) {
+      emAlerta = false;
       Serial.println("ERRO: Falha na leitura do sensor DHT22!\r\n");
       lcd.setCursor(0, 0);
       lcd.print("ERRO NO SENSOR DHT!");
@@ -163,13 +179,7 @@ void loop() {
     bool alertaTemp   = (alertaQuente || alertaFrio);
     bool alertaUmid   = (umidade < UMID_MIN || umidade > UMID_MAX);
     bool falhaAC      = (alertaQuente && apiOk && tempExterna < TEMP_EXT_AMENA);
-    bool emAlerta     = (alertaTemp || alertaUmid);
-
-    if (emAlerta && !alertaSilenciado) {
-      digitalWrite(PIN_LED_VERMELHO, HIGH);
-    } else {
-      digitalWrite(PIN_LED_VERMELHO, LOW);
-    }
+    emAlerta          = (alertaTemp || alertaUmid);
 
     lcd.setCursor(0, 0);
     lcd.print(wifiConectado ? "SERVIDORES [WIFI:OK]" : "SERVIDORES [OFFLINE]");
