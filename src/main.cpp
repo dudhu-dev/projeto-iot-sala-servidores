@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <Wire.h>
@@ -14,9 +16,15 @@
 #define PIN_DHT          15
 #define TIPO_DHT         DHT22
 
+#define TOPICO_TELEMETRIA "senai134/serverMario"
+#define TOPICO_COMANDO    "senai134/serverMario/comando"
+
 LiquidCrystal_I2C lcd(0x27, 20, 4);
 Botao btnSilenciar(PIN_BOTAO);
 DHT dht(PIN_DHT, TIPO_DHT);
+
+WiFiClientSecure net;
+PubSubClient client(net);
 
 const float TEMP_MIN       = 16.0;
 const float TEMP_MAX       = 27.0;
@@ -33,9 +41,32 @@ bool estadoLedVermelho = false;
 unsigned long tempoSilencio = 0;
 unsigned long ultimaLeituraDHT = 0;
 unsigned long ultimaConsultaAPI = 0;
+unsigned long ultimoEnvioAWS = 0;
 unsigned long ultimoPiscaLed = 0;
-const unsigned long INTERVALO_API = 60000;
+
+const unsigned long INTERVALO_API   = 60000;
+const unsigned long INTERVALO_AWS   = 10000;
 const unsigned long INTERVALO_PISCA = 150;
+
+void callbackMQTT(char* topic, byte* payload, unsigned int length) {
+  String mensagem;
+  for (unsigned int i = 0; i < length; i++) {
+    mensagem += (char)payload[i];
+  }
+
+  Serial.printf("[AWS Comando] Topico: %s | Payload: %s\r\n", topic, mensagem.c_str());
+
+  JsonDocument doc;
+  DeserializationError erro = deserializeJson(doc, mensagem);
+
+  if (!erro && doc["silenciar"].is<bool>()) {
+    alertaSilenciado = doc["silenciar"].as<bool>();
+    if (alertaSilenciado) {
+      tempoSilencio = millis();
+    }
+    Serial.printf("Alarme silenciado via MQTT: %s\r\n", alertaSilenciado ? "SIM" : "NAO");
+  }
+}
 
 void conectarWiFi() {
   lcd.clear();
@@ -66,6 +97,32 @@ void conectarWiFi() {
   }
   delay(1500);
   lcd.clear();
+}
+
+void conectarAWS() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  net.setCACert(AWS_CERT_CA);
+  net.setCertificate(AWS_CERT_CRT);
+  net.setPrivateKey(AWS_CERT_PRIVATE);
+
+  client.setServer(AWS_IOT_ENDPOINT, 8883);
+  client.setCallback(callbackMQTT);
+  client.setBufferSize(512);
+
+  Serial.print("Conectando AWS IoT Core...");
+  int tentativas = 0;
+  while (!client.connected() && tentativas < 3) {
+    if (client.connect(THING_NAME)) {
+      Serial.println(" CONECTADO!");
+      client.subscribe(TOPICO_COMANDO);
+      Serial.printf("Assinado no topico: %s\r\n", TOPICO_COMANDO);
+    } else {
+      Serial.printf(" Falha (rc=%d)\r\n", client.state());
+      delay(1000);
+    }
+    tentativas++;
+  }
 }
 
 void consultarOpenMeteo() {
@@ -103,6 +160,36 @@ void consultarOpenMeteo() {
   http.end();
 }
 
+void publicarTelemetriaAWS(float tempInt, float umidade, bool falhaAC, String statusTexto) {
+  if (!client.connected()) {
+    conectarAWS();
+  }
+  if (!client.connected()) return;
+
+  JsonDocument doc;
+  doc["dispositivo"] = THING_NAME;
+  doc["temp_interna"] = serialized(String(tempInt, 1));
+  doc["umidade"] = serialized(String(umidade, 1));
+  if (apiOk) {
+    doc["temp_externa"] = serialized(String(tempExterna, 1));
+  } else {
+    doc["temp_externa"] = nullptr;
+  }
+  doc["alerta_ativo"] = emAlerta;
+  doc["falha_ac"] = falhaAC;
+  doc["silenciado"] = alertaSilenciado;
+  doc["status"] = statusTexto;
+
+  char buffer[384];
+  serializeJson(doc, buffer);
+
+  if (client.publish(TOPICO_TELEMETRIA, buffer)) {
+    Serial.printf("[AWS MQTT] Enviado para %s: %s\r\n", TOPICO_TELEMETRIA, buffer);
+  } else {
+    Serial.println("[AWS MQTT] Falha ao publicar mensagem.");
+  }
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -120,10 +207,15 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) {
     consultarOpenMeteo();
     ultimaConsultaAPI = millis();
+    conectarAWS();
   }
 }
 
 void loop() {
+  if (client.connected()) {
+    client.loop();
+  }
+
   btnSilenciar.atualizar();
   if (btnSilenciar.pressionou()) {
     alertaSilenciado = !alertaSilenciado;
@@ -181,8 +273,24 @@ void loop() {
     bool falhaAC      = (alertaQuente && apiOk && tempExterna < TEMP_EXT_AMENA);
     emAlerta          = (alertaTemp || alertaUmid);
 
+    String statusTexto = "NORMAL";
+    if (emAlerta) {
+      if (alertaSilenciado) statusTexto = "SILENCIADO";
+      else if (falhaAC) statusTexto = "FALHA_AC";
+      else if (alertaTemp && alertaUmid) statusTexto = "TEMP_E_UMID";
+      else if (alertaQuente) statusTexto = "TEMP_ALTA";
+      else if (alertaFrio) statusTexto = "FRIO_EXCESSIVO";
+      else statusTexto = "UMIDADE_FORA";
+    }
+
     lcd.setCursor(0, 0);
-    lcd.print(wifiConectado ? "SERVIDORES [WIFI:OK]" : "SERVIDORES [OFFLINE]");
+    if (wifiConectado && client.connected()) {
+      lcd.print("SERVIDORES [AWS:OK] ");
+    } else if (wifiConectado) {
+      lcd.print("SERVIDORES [WIFI:OK]");
+    } else {
+      lcd.print("SERVIDORES [OFFLINE]");
+    }
 
     lcd.setCursor(0, 1);
     if (apiOk) {
@@ -215,5 +323,10 @@ void loop() {
 
     Serial.printf("In: %.1f C | Ext: %.1f C | Umid: %.0f %% | Falha: %s\r\n",
                   tempInt, apiOk ? tempExterna : -99.0, umidade, falhaAC ? "SIM" : "NAO");
+
+    if (wifiConectado && (millis() - ultimoEnvioAWS >= INTERVALO_AWS)) {
+      ultimoEnvioAWS = millis();
+      publicarTelemetriaAWS(tempInt, umidade, falhaAC, statusTexto);
+    }
   }
 }
